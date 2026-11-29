@@ -290,7 +290,7 @@
       <button data-d="30">+0:30</button>
       <button data-d="60">+1:00</button>
     </div>
-    <div class="adjlabel">Adjust time for this part</div>
+    <div class="adjlabel" id="adjLabel">Adjust time for this part</div>
 
     <div class="selpart" id="pvSel" hidden>
       <div><small>Selected, not started</small><b id="pvSelName"></b></div>
@@ -628,6 +628,8 @@
         (state.adaptiveMode === 'none' ? '' : ' — upcoming parts adjust automatically.');
     } else pace.style.display = 'none';
     $('name').textContent = state.talk ? state.talk.name : 'No schedule';
+    // Name the part the buttons change: with another part only selected, it is still the one being timed.
+    $('adjLabel').textContent = state.talk ? 'Adjust time for ' + state.talk.name + (state.previewId != null ? ' (the part being timed)' : '') : 'Adjust time for this part';
     $('section').textContent = state.talk ? state.talk.section : ' ';
     $('go').textContent = state.running ? 'Stop' : (state.elapsedMs > 0 ? 'Resume' : 'Start');
     $('go').classList.toggle('stop', state.running);

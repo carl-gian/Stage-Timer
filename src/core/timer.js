@@ -69,8 +69,14 @@ class StageTimer extends EventEmitter {
     const cur = this.current;
     if (!cur || this.running || this.base > 0) return;
     if (starting) this.planner.noteStart(cur, this.now());
-    const r = this.planner.evaluate(this.items, cur, this.now());
-    cur.adaptedSecs = r.adaptedSecs;
+    // The +/- buttons change durationSecs. The adaptive share is worked out from the part's planned length, and the
+    // operator's change is added on top afterwards; otherwise the planner sees "the meeting now needs 30 s more" and
+    // takes most (or, for the last adaptive part, all) of the added time straight back.
+    const manual = cur.originalSecs != null ? cur.durationSecs - cur.originalSecs : 0;
+    const planned = manual ? { ...cur, durationSecs: cur.originalSecs } : cur;
+    const items = manual ? this.items.map((i) => (i === cur ? planned : i)) : this.items;
+    const r = this.planner.evaluate(items, planned, this.now());
+    cur.adaptedSecs = r.adaptedSecs == null ? null : Math.max(10, r.adaptedSecs + manual);
     // Like OnlyT, over/under-run is judged when the next part is lined up (the interval song is still to come).
     if (withOverrun) this.overrunSecs = r.overrunSecs;
   }

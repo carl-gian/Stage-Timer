@@ -74,6 +74,7 @@ test('timer: start of opening pins the meeting, later part adapts on select', ()
   timer.adjust(60);
   assert.strictEqual(byKey(timer.items, 'living1').durationSecs, 960);
   const t1 = timer.snapshot().targetSecs;
+  assert.strictEqual(t1, 825 + 60); // the minute added is given in full, on top of the adapted time
   timer.adjust(0);
   assert.strictEqual(timer.snapshot().targetSecs, t1);
 
@@ -83,4 +84,77 @@ test('timer: start of opening pins the meeting, later part adapts on select', ()
   now += 600000;
   timer.adjust(30);
   assert.strictEqual(timer.snapshot().targetSecs, running + 30);
+});
+
+// Lines up living part 1 at `when`, after the opening pinned the meeting to 18:00.
+function livingAt(mode, when) {
+  let now = at(18, 5);
+  const timer = new StageTimer({ now: () => now, adaptiveMode: mode });
+  timer.setSchedule(midweek(), { meetingType: 'midweek' });
+  timer.start();
+  now += 60000;
+  timer.finish();
+  now = when;
+  timer.select(byKey(timer.items, 'living1').id);
+  return { timer, wait: (ms) => (now += ms) };
+}
+
+test('+/- before a part starts is given in full with adaptive timing on', () => {
+  const cases = [
+    ['oneWay', at(18, 51, 40), 900], // on time
+    ['twoWay', at(18, 51, 40), 900],
+    ['oneWay', at(18, 55, 40), 825], // 4 min late
+    ['twoWay', at(18, 47, 40), 975], // 4 min early
+  ];
+  for (const [mode, when, adapted] of cases) {
+    for (const d of [30, 60, -30, -60]) {
+      const { timer } = livingAt(mode, when);
+      assert.strictEqual(timer.snapshot().targetSecs, adapted);
+      timer.adjust(d);
+      assert.strictEqual(timer.snapshot().targetSecs, adapted + d, `${mode} ${d}`);
+      timer.start(); // starting straight away keeps it
+      assert.strictEqual(timer.snapshot().targetSecs, adapted + d, `${mode} ${d} after start`);
+    }
+  }
+});
+
+test('+/- adds up and can be undone before the start', () => {
+  const { timer } = livingAt('twoWay', at(18, 55, 40));
+  timer.adjust(30);
+  timer.adjust(30);
+  assert.strictEqual(timer.snapshot().targetSecs, 825 + 60);
+  timer.adjust(-60);
+  assert.strictEqual(timer.snapshot().targetSecs, 825);
+});
+
+test('+/- on the Watchtower Study (the only adaptive part left) is not taken back', () => {
+  let now = new Date(2026, 10, 1, 10, 3).getTime();
+  const timer = new StageTimer({ now: () => now, adaptiveMode: 'twoWay' });
+  timer.setSchedule(buildSchedule({ type: 'weekend', meeting: null }), { meetingType: 'weekend' });
+  timer.planner.type = 'weekend';
+  timer.start();
+  now += 33 * 60000; // public talk runs 3 min long
+  timer.finish();
+  const before = timer.snapshot().targetSecs;
+  timer.adjust(60);
+  assert.strictEqual(timer.snapshot().targetSecs, before + 60);
+  timer.start();
+  assert.strictEqual(timer.snapshot().targetSecs, before + 60);
+});
+
+test('+/- while a part runs or is paused moves the target, adaptive on or off', () => {
+  for (const mode of ['none', 'oneWay', 'twoWay']) {
+    const { timer, wait } = livingAt(mode, at(18, 55, 40));
+    timer.start();
+    const t0 = timer.snapshot().targetSecs;
+    wait(120000);
+    timer.adjust(60);
+    timer.adjust(-30);
+    assert.strictEqual(timer.snapshot().targetSecs, t0 + 30, mode);
+    timer.pause();
+    timer.adjust(30);
+    assert.strictEqual(timer.snapshot().targetSecs, t0 + 60, mode);
+    timer.start();
+    assert.strictEqual(timer.snapshot().targetSecs, t0 + 60, mode);
+  }
 });

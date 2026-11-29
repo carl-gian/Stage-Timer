@@ -1,6 +1,11 @@
-# Stage Timer 1.4.1
+# Stage Timer 1.4.2
 
 A meeting timer for the stage, controlled from OBS or any phone, with the schedule downloaded automatically.
+
+## What's new in 1.4.2
+
+- **The +/- buttons now give exactly the time you ask for.** With adaptive timing on, pressing −1:00, −0:30, +0:30 or +1:00 before a part was started only gave part of the change (for example about 40 seconds for +1:00), and on the Watchtower Study it was taken back completely, so the buttons seemed to do nothing. Now the change is added on top of the adaptive time and stays when you press Start. Parts that are running or paused, and adaptive timing off, already worked and are unchanged.
+- **The label under the +/- buttons names the part they change.** If you have picked the next part while one is still being timed, the buttons change the part being timed, and the label now says so.
 
 ## What's new in 1.4.1
 
@@ -111,7 +116,7 @@ A meeting timer for the stage, controlled from OBS or any phone, with the schedu
 
 ## Download
 
-**Stage-Timer-Setup-1.4.1.exe** (Windows 10 or later), attached below.
+**Stage-Timer-Setup-1.4.2.exe** (Windows 10 or later), attached below.
 
 The installer isn't code-signed yet, so Windows SmartScreen will warn you. Choose **More info → Run anyway**.
 
