@@ -74,6 +74,8 @@ class StageService extends EventEmitter {
       const b = this.baseStart();
       return b ? b.ms : null;
     };
+    // Scenes picked on the control page during a meeting: for that meeting only, the saved ones in Settings stay as they are.
+    this.sceneOverride = { key: null, scene: {}, counsel: {} };
     this.raise = null; // Zoom raised hand on the speaker's screen: { mode: 'hand' | 'unmute' | 'cancelled', endsAt }
     this._raiseTimer = null;
     this.status = { source: 'none', loading: false };
@@ -95,8 +97,8 @@ class StageService extends EventEmitter {
       enabled: this.settings.obsEnabled,
       problem: this.obsProblem,
       scenes: this.switcher.scenes, // for the control page's scene pickers
-      assigned: this.settings.obsScenes[mt] || {},
-      counsel: this.settings.obsCounselScenes[mt] || {},
+      assigned: this._scenes('scene'),
+      counsel: this._scenes('counsel'),
     };
     const clock = { show: this.settings.showClock, format: this.settings.clockFormat };
     return { ...this.timer.snapshot(), obs, report: this.latestReport, base: this.baseStart(), raise: this.raise, raiseEnabled: this.settings.zoomRaiseHand, raiseAllowed: this.raiseAllowed(), clock, theme: this.settings.theme };
@@ -288,12 +290,29 @@ class StageService extends EventEmitter {
   }
 
   /**
-   * Changing scenes from the control page, even mid-part. If the part is under way, a new scene for it goes on air
+   * The scenes in use for this meeting (kind 'scene' or 'counsel'): the ones saved in Settings, with any picked on the
+   * control page for this meeting on top. A part set to '' there uses no scene (or the usual counseling scene).
+   */
+  _scenes(kind) {
+    const field = kind === 'counsel' ? 'obsCounselScenes' : 'obsScenes';
+    const merged = { ...(this.settings[field][this.timer.meta.meetingType] || {}) };
+    const ov = this.sceneOverride;
+    if (ov.key === this.loadedFor) Object.assign(merged, ov[kind === 'counsel' ? 'counsel' : 'scene']);
+    for (const k of Object.keys(merged)) if (!merged[k]) delete merged[k];
+    return merged;
+  }
+
+  /**
+   * Changing scenes from the control page, even mid-part. This is for this meeting only: the scene saved in Settings is
+   * left alone and is used again at the next meeting. If the part is under way, a new scene for it goes on air
    * straight away; otherwise it is simply remembered for when the part starts.
    */
   setPartScene({ key, scene, kind }) {
-    const meetingType = this.timer.meta.meetingType;
-    this.assignScene({ meetingType, key, scene, kind: kind === 'counsel' ? 'counsel' : 'scene' });
+    if (!/^\w+$/.test(String(key)) || (scene != null && (typeof scene !== 'string' || scene.length > 256))) return;
+    if (this.sceneOverride.key !== this.loadedFor) this.sceneOverride = { key: this.loadedFor, scene: {}, counsel: {} };
+    const list = this.sceneOverride[kind === 'counsel' ? 'counsel' : 'scene'];
+    list[key] = scene || '';
+    this.emit('obs'); // the control page shows the choice
     const cur = this.timer.current;
     const underway = this.timer.running || this.timer.elapsedMs() > 0;
     if (kind !== 'counsel' && scene && this.settings.obsEnabled && cur && cur.key === key && underway) this.switcher.switchTo(scene);
@@ -301,7 +320,7 @@ class StageService extends EventEmitter {
 
   _onPartStart(part) {
     if (!this.settings.obsEnabled || !part) return;
-    const scene = (this.settings.obsScenes[this.timer.meta.meetingType] || {})[part.key];
+    const scene = this._scenes('scene')[part.key];
     if (scene) this.switcher.switchTo(scene);
   }
 
@@ -309,7 +328,7 @@ class StageService extends EventEmitter {
     if (REPORT_AFTER.has(part.key)) this.makeReport(part);
     if (!this.settings.obsEnabled) return;
     // After a student talk in Apply Yourself to the Field Ministry the counsel is given, which has its own scene.
-    const own = (this.settings.obsCounselScenes[this.timer.meta.meetingType] || {})[part.key];
+    const own = this._scenes('counsel')[part.key];
     const counsel = part.section === 'ministry' && part.isStudentTalk && (own || this.settings.obsCounselScene);
     const scene = counsel || this.settings.obsDefaultScene;
     if (scene) this.switcher.switchTo(scene);

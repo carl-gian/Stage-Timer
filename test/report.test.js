@@ -252,15 +252,40 @@ test('on-the-fly scenes: set mid-part from the control page, counseling scene pe
   await post({ key: 'ministry2', scene: 'A', kind: 'counsel' }); // counseling scene only remembered
   await sleep(150);
   assert.strictEqual(fake.state.program, 'C');
-  assert.strictEqual(service.settings.obsCounselScenes.midweek.ministry2, 'A');
+  snap = await (await fetch(`${base}/api/state`)).json();
+  assert.strictEqual(snap.obs.counsel.ministry2, 'A');
 
   await post({ key: 'ministry2', scene: 'B', kind: 'counsel' });
   service.timer.finish(); // the part's own counseling scene beats the general one
   await until(() => fake.state.program === 'B' && !service.switcher.busy);
 
   await post({ key: 'ministry2', scene: '', kind: 'counsel' }); // cleared: back to the general one
-  assert.strictEqual(service.settings.obsCounselScenes.midweek.ministry2, undefined);
+  assert.strictEqual(service.snapshot().obs.counsel.ministry2, undefined);
+  // none of this was saved: Settings keep what they had
+  assert.deepStrictEqual([service.settings.obsScenes.midweek, service.settings.obsCounselScenes.midweek], [undefined, undefined]);
   await server.close();
   await service.updateSettings({ obsEnabled: false });
   await fake.close();
+});
+
+test('scenes picked on the control page are for this meeting only; Settings are used again next meeting', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'st-'));
+  let day = new Date(2026, 9, 28, 19, 30, 0); // a Wednesday
+  const service = new StageService({ dataDir: dir, now: () => day, fetchImpl: async () => { throw new Error('offline'); } });
+  await service.loadSchedule();
+  service.assignScene({ meetingType: 'midweek', key: 'reading', scene: 'Saved' }); // in Settings
+  service.assignScene({ meetingType: 'midweek', key: 'gems', scene: 'Gems' });
+
+  service.setPartScene({ key: 'reading', scene: 'Tonight' }); // changed on the control page during the meeting
+  service.setPartScene({ key: 'gems', scene: '' }); // "None" for tonight
+  assert.deepStrictEqual([service.snapshot().obs.assigned.reading, service.snapshot().obs.assigned.gems], ['Tonight', undefined]);
+  assert.deepStrictEqual(service.settings.obsScenes.midweek, { reading: 'Saved', gems: 'Gems' });
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).obsScenes.midweek, { reading: 'Saved', gems: 'Gems' });
+
+  await service.loadSchedule(); // the same meeting reloaded (e.g. Refresh): still tonight's choice
+  assert.strictEqual(service.snapshot().obs.assigned.reading, 'Tonight');
+
+  day = new Date(2026, 10, 4, 19, 30, 0); // next week's midweek meeting
+  await service.refreshForToday();
+  assert.deepStrictEqual(service.snapshot().obs.assigned, { reading: 'Saved', gems: 'Gems' });
 });
