@@ -197,9 +197,12 @@ function createServer(service, { mdns: useMdns = true } = {}) {
     const suffix = port && port !== 80 ? `:${port}` : '';
     const base = `http://${host}${suffix}`;
     const local = `http://localhost${suffix}`;
+    // The control link (and its QR code) uses the plain IP address: phones and tablets often cannot resolve
+    // the ".local" name. The display link keeps the friendly name.
+    const controlBase = ip ? `http://${ip}${suffix}` : base;
     return {
       display: `${base}/display`,
-      control: `${base}/control`,
+      control: `${controlBase}/control`,
       dock: `${local}/dock`,
       displayLocal: `${local}/display`,
       controlLocal: `${local}/control`,
