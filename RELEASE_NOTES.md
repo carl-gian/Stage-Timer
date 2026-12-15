@@ -1,6 +1,10 @@
-# Stage Timer 1.4.2
+# Stage Timer 1.4.3
 
 A meeting timer for the stage, controlled from OBS or any phone, with the schedule downloaded automatically.
+
+## What's new in 1.4.3
+
+- **The control link and its QR code use the computer's IP address.** Phones and tablets often could not open the stage.local link, so the control link, and the QR code you scan to open it, are now a plain address such as `http://192.168.1.20/control`. The display link still uses the friendly name. If the computer joins another Wi-Fi network or gets a new address, the link and QR code update, so scan the code again.
 
 ## What's new in 1.4.2
 
